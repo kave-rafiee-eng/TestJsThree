@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<title>Three.js OrbitControls ساده</title>
+<style>
+    body { margin: 0; overflow: hidden; }
+    canvas { 
+      display: block;
+      margin: 0 auto; /* وسط صفحه */
+      border: 1px solid black;
+      margin-top: 100px;
+    }
+</style>
+</head>
+<body>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+
+<script>
+
+/*
+let canvasW = window.innerWidth / 5 ;
+let canvasH = window.innerHeight / 5 ;
+*/
+let canvasW = window.innerWidth / 3 ;
+let canvasH = window.innerHeight / 3 ;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, canvasW/canvasH, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(canvasW, canvasH);
+renderer.setClearColor(0xffffff, 1);
+document.body.appendChild(renderer.domElement);
+
+/*
+// مکعب رنگی
+const geometry = new THREE.BoxGeometry(2,2,2);
+const material = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+const cube2 = new THREE.Mesh(geometry, material);
+scene.add(cube2);
+
+// لبه‌ها
+const edges = new THREE.EdgesGeometry(geometry);
+const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 2 }));
+cube2.add(line);
+
+// یک مکعب ساده
+const cube = new THREE.Mesh(
+    new THREE.BoxGeometry(),
+    new THREE.MeshBasicMaterial({color:0x00ff00})
+);
+scene.add(cube);
+*/
+
+
+// ---------------- نور ----------------
+const ambientLight = new THREE.AmbientLight(0xffffff, 0.8); // نور محیطی ملایم
+scene.add(ambientLight);
+
+const directionalLight = new THREE.DirectionalLight(0xffffff, 0.5);
+directionalLight.position.set(5, 10, 5);
+scene.add(directionalLight);
+
+// ---------------- چاه آسانسور ----------------
+let width = 2, height = 10, depth = 2;
+
+const shaftGeometry = new THREE.BoxGeometry(width, height, depth);
+const shaftEdges = new THREE.EdgesGeometry(shaftGeometry);
+const shaft = new THREE.LineSegments(
+    shaftEdges,
+    new THREE.LineBasicMaterial({ color: 0x333333, linewidth: 1 }) // خاکستری تیره و نازک
+);
+shaft.position.y = 0; // مرکز چاه وسط ارتفاع
+scene.add(shaft);
+
+// ---------------- کابین ----------------
+let carWidth = 2, carHeight = 1, carDepth = 2;
+
+const carGeometry = new THREE.BoxGeometry(carWidth, carHeight, carDepth);
+const carMaterial = new THREE.MeshBasicMaterial({ 
+    color: 0xff4d4d, // قرمز ملایم
+    opacity: 0.9, 
+    transparent: true 
+});
+const car = new THREE.Mesh(carGeometry, carMaterial);
+car.position.y = carHeight/2;
+scene.add(car);
+
+const carEdges = new THREE.EdgesGeometry(carGeometry);
+const carLine = new THREE.LineSegments(carEdges, new THREE.LineBasicMaterial({ color: 0x000000 }));
+car.add(carLine);
+
+// ---------------- طبقات ----------------
+const floorCount = 5;
+const floorHeight = height / floorCount;
+
+for(let i=1; i<floorCount; i++){
+    const floorGeometry = new THREE.BoxGeometry(width, 0.1, depth);
+    const floorMaterial = new THREE.MeshBasicMaterial({ 
+        color: 0x3399ff, 
+        opacity: 0.3, 
+        transparent: true 
+    });
+    const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+    floor.position.y = (-height/2) + i * floorHeight;
+    shaft.add(floor); 
+}
+
+
+
+
+
+//----------------------------
+
+// محاسبه مرکز و ابعاد کل صحنه
+const box = new THREE.Box3().setFromObject(scene);
+const size = new THREE.Vector3();
+const center = new THREE.Vector3();
+box.getSize(size);
+box.getCenter(center);
+
+// تنظیم مرکز دوربین روی مرکز صحنه
+camera.lookAt(center);
+
+// زاویه شروع: کمی از بالا و زاویه مایل
+let theta = Math.PI / 8;  // چرخش افقی
+let phi = Math.PI / 2.2;    // چرخش عمودی
+
+// فاصله دوربین (radius) برای پوشش کل صحنه
+const fov = camera.fov * (Math.PI / 200);
+const maxDim = Math.max(size.x, size.y, size.z);
+let radius = maxDim / (2 * Math.tan(fov / 2)) * 1.2; // کمی فاصله اضافی
+
+
+
+// تابع آپدیت موقعیت دوربین
+function updateCamera() {
+    camera.position.x = center.x + radius * Math.sin(phi) * Math.sin(theta);
+    camera.position.y = center.y + radius * Math.cos(phi);
+    camera.position.z = center.z + radius * Math.sin(phi) * Math.cos(theta);
+    camera.lookAt(center);
+}
+
+// مقدار اولیه
+updateCamera();
+
+
+
+
+
+// مقادیر موس
+let isDragging = false;
+let previousMouse = {x:0, y:0};
+
+function updateCamera() {
+    camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
+    camera.position.y = radius * Math.cos(phi);
+    camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
+    camera.lookAt(center);
+}
+
+
+
+// موس
+document.addEventListener('mousedown', e => { isDragging = true; console.log("drag") });
+document.addEventListener('mouseup', e => { isDragging = false; console.log("release")  });
+
+document.addEventListener('mousemove', e => {
+
+    if (!isDragging) return;
+
+    const deltaX = e.clientX - previousMouse.x;
+    const deltaY = e.clientY - previousMouse.y;
+
+    theta -= deltaX * 0.005;
+    phi -= deltaY * 0.005;
+
+    // محدودیت عمودی
+    phi = Math.max(0.01, Math.min(Math.PI - 0.01, phi));
+
+    updateCamera();
+
+    previousMouse = {x:e.clientX, y:e.clientY};
+});
+
+document.addEventListener('wheel', e => {
+    radius += e.deltaY * 0.01;
+    radius = Math.max(2, Math.min(50, radius));
+    updateCamera();
+    console.log("sss")
+});
+
+document.addEventListener('keydown', e => {
+    if(e.key === 'ArrowUp') car.position.y += 0.1;
+    if(e.key === 'ArrowDown') car.position.y -= 0.1;
+});
+
+// مقدار اولیه
+previousMouse = {x:0, y:0};
+
+// حلقه انیمیشن
+function animate() {
+    requestAnimationFrame(animate);
+    //cube2.rotation.x += 0.01;
+    //cube2.rotation.y += 0.01;
+    renderer.render(scene, camera);
+}
+animate();
+
+// تغییر سایز صفحه
+window.addEventListener('resize', () => {
+    /*camera.aspect = canvasW/canvasH;
+    camera.updateProjectionMatrix();
+    renderer.setSize(canvasW, canvasH);*/
+});
+</script>
+
+</body>
+</html>
